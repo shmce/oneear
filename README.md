@@ -56,7 +56,15 @@ Closing the PC window keeps OneEar running near the clock. Right-click its icon 
 
 Press **Ctrl+Alt+Home** to return to the PC at any time. The Windows key works as Command, Alt works as Option, and the volume keys keep controlling the PC.
 
-Sharing pauses while a Windows app that runs as administrator is in front, and it does not include copy and paste between the computers.
+Sharing pauses while a Windows app that runs as administrator is in front.
+
+## Copy and paste
+
+1. In OneEar on the PC, tick **Copy and paste text between the computers**. Mouse and keyboard sharing must be on.
+2. Copy text on one computer, move the pointer to the other and paste.
+3. If the Mac asks whether OneEar may paste from other apps, allow it. You can change the answer later in System Settings, then Privacy & Security, then Paste from Other Apps.
+
+OneEar sends text only when the pointer crosses over, and only if you copied something new. It handles plain text up to about 1 MB, and skips content that a password manager has marked as private.
 
 ## Start automatically
 

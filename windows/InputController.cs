@@ -67,6 +67,9 @@ internal sealed class InputController : IDisposable
         link.Disconnected += OnDisconnected;
     }
 
+    /// <summary>The pointer reached the Mac. Raised on the hook thread, so handlers must return immediately.</summary>
+    public event Action? EnteredMac;
+
     public void Dispose()
     {
         link.ControlReturned -= OnControlReturned;
@@ -160,6 +163,7 @@ internal sealed class InputController : IDisposable
         cursorCover!.ShowAround(parkingSpot);
         SetCursorPos(parkingSpot.X, parkingSpot.Y);
         link.Send(InputMessages.Enter(macIsOnRight, height));
+        EnteredMac?.Invoke();
         return true;
     }
 

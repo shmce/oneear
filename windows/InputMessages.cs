@@ -7,6 +7,8 @@ internal static class InputMessages
 {
     public const byte StatusType = 20;
     public const byte ControlReturnedType = 21;
+    public const byte TextFromMacType = 22;
+    public const int MaximumTextBytes = 1_000_000;
 
     private const byte EnterType = 10;
     private const byte MoveType = 11;
@@ -15,10 +17,16 @@ internal static class InputMessages
     private const byte KeyType = 14;
     private const byte LeaveType = 15;
     private const byte HeartbeatType = 16;
+    private const byte TextFromPcType = 17;
+    private const byte ClipboardSharingOnType = 18;
+    private const int TextPartBytes = 2048;
 
     public static byte[] Heartbeat { get; } = [HeartbeatType];
 
     public static byte[] Leave { get; } = [LeaveType];
+
+    /// <summary>Lets the Mac send text back during this connection.</summary>
+    public static byte[] ClipboardSharingOn { get; } = [ClipboardSharingOnType];
 
     public static byte[] Enter(bool macIsOnRight, ushort height)
     {
@@ -45,6 +53,18 @@ internal static class InputMessages
     public static byte[] Key(byte macKeyCode, bool isDown, bool isRepeat)
     {
         return [KeyType, macKeyCode, ToByte(isDown), ToByte(isRepeat)];
+    }
+
+    /// <summary>Splits text into parts: type | is last part | length (2) | UTF-8 bytes.</summary>
+    public static IEnumerable<byte[]> CopiedText(byte[] text)
+    {
+        for (int start = 0; start < text.Length; start += TextPartBytes)
+        {
+            int length = Math.Min(TextPartBytes, text.Length - start);
+            byte[] message = [TextFromPcType, ToByte(start + length == text.Length), 0, 0, .. text.AsSpan(start, length)];
+            BinaryPrimitives.WriteUInt16BigEndian(message.AsSpan(2), (ushort)length);
+            yield return message;
+        }
     }
 
     private static byte[] BuildPair(byte type, int first, int second)

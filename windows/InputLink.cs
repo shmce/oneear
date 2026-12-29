@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Channels;
 
 namespace OneEar;
@@ -33,6 +34,7 @@ internal sealed class InputLink : IDisposable
     private readonly Channel<byte[]> outgoing = Channel.CreateUnbounded<byte[]>();
     private readonly CancellationTokenSource stopping = new();
     private readonly Task connectionTask;
+    private readonly List<byte> incomingText = [];
     private volatile InputLinkState state = InputLinkState.Connecting;
 
     public InputLink(IPAddress macAddress, string pairingCode)
@@ -47,6 +49,9 @@ internal sealed class InputLink : IDisposable
 
     public event Action? Disconnected;
 
+    /// <summary>Text copied on the Mac arrived, with Windows line endings.</summary>
+    public event Action<string>? ClipboardReceived;
+
     public IPAddress MacAddress => macAddress;
 
     public InputLinkState State => state;
@@ -56,6 +61,22 @@ internal sealed class InputLink : IDisposable
         if (state == InputLinkState.Ready)
         {
             outgoing.Writer.TryWrite(message);
+        }
+    }
+
+    /// <summary>Sends text for the Mac's clipboard. Text over the size limit is skipped.</summary>
+    public void SendCopiedText(string text)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n"));
+
+        if (bytes.Length > InputMessages.MaximumTextBytes)
+        {
+            return;
+        }
+
+        foreach (byte[] message in InputMessages.CopiedText(bytes))
+        {
+            Send(message);
         }
     }
 
@@ -107,6 +128,7 @@ internal sealed class InputLink : IDisposable
         using var receiveCipher = new AesGcm(Protocol.DeriveInputKey(pairingCode, clientNonce, serverNonce, "input-mac"), Protocol.TagLength);
 
         DiscardUnsentMessages();
+        incomingText.Clear();
         outgoing.Writer.TryWrite(InputMessages.Heartbeat);
 
         Task sending = SendFramesAsync(stream, sendCipher, session.Token);
@@ -177,6 +199,26 @@ internal sealed class InputLink : IDisposable
             case [InputMessages.ControlReturnedType, _, _]:
                 ControlReturned?.Invoke(BinaryPrimitives.ReadUInt16BigEndian(message.AsSpan(1)));
                 break;
+            case [InputMessages.TextFromMacType, byte isLastPart, ..]:
+                CollectText(message.AsSpan(2), isLastPart == 1);
+                break;
+        }
+    }
+
+    private void CollectText(ReadOnlySpan<byte> part, bool isLastPart)
+    {
+        if (incomingText.Count + part.Length > InputMessages.MaximumTextBytes)
+        {
+            throw new IOException("The Mac sent more text than allowed.");
+        }
+
+        incomingText.AddRange(part);
+
+        if (isLastPart)
+        {
+            string text = Encoding.UTF8.GetString(incomingText.ToArray());
+            incomingText.Clear();
+            ClipboardReceived?.Invoke(text.Replace("\r\n", "\n").Replace("\n", "\r\n"));
         }
     }
 

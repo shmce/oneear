@@ -18,23 +18,33 @@ final class InputServer {
         static let key: UInt8 = 14
         static let leave: UInt8 = 15
         static let heartbeat: UInt8 = 16
+        static let textFromPC: UInt8 = 17
+        static let clipboardSharingOn: UInt8 = 18
         static let status: UInt8 = 20
         static let controlReturned: UInt8 = 21
+        static let textFromMac: UInt8 = 22
     }
+
+    private static let maximumTextBytes = 1_000_000
+    private static let textPartBytes = 2048
 
     private let pairingCode: String
     private let onStateChange: (State) -> Void
     private let queue = DispatchQueue(label: "OneEar.input", qos: .userInteractive)
     private let injector = InputInjector()
+    private let clipboard = ClipboardSync()
     private var listener: NWListener?
     private var session: InputSession?
     private var statusTimer: DispatchSourceTimer?
+    private var isClipboardShared = false
+    private var incomingText: [UInt8] = []
 
     init(pairingCode: String, onStateChange: @escaping (State) -> Void) {
         self.pairingCode = pairingCode
         self.onStateChange = onStateChange
         injector.onReturnToPC = { [weak self] height in
             self?.session?.send([MessageType.controlReturned, UInt8(height >> 8), UInt8(height & 0xFF)])
+            self?.sendCopiedText()
         }
     }
 
@@ -80,6 +90,9 @@ final class InputServer {
 
             self.session?.close()
             self.session = newSession
+            self.isClipboardShared = false
+            self.incomingText = []
+            self.clipboard.ignoreCurrentContent()
             InputInjector.requestPermission()
             self.sendStatus()
         }
@@ -138,11 +151,64 @@ final class InputServer {
                 injector.setKey(UInt16(keyCode), isDown: isDown, isRepeat: isRepeat)
             case MessageType.leave:
                 injector.leave()
+                sendCopiedText()
             case MessageType.heartbeat:
                 break
+            case MessageType.clipboardSharingOn:
+                isClipboardShared = true
+            case MessageType.textFromPC:
+                guard
+                    let isLastPart = reader.readFlag(),
+                    let length = reader.readUInt16(),
+                    let part = reader.readBytes(Int(length))
+                else { return }
+                collectText(part, isLastPart: isLastPart)
             default:
                 return
             }
+        }
+    }
+
+    // MARK: - Copied text
+
+    private func collectText(_ part: [UInt8], isLastPart: Bool) {
+        guard incomingText.count + part.count <= Self.maximumTextBytes else {
+            session?.close()
+            return
+        }
+
+        incomingText += part
+
+        if isLastPart {
+            clipboard.write(String(decoding: incomingText, as: UTF8.self))
+            incomingText = []
+        }
+    }
+
+    private func sendCopiedText() {
+        guard isClipboardShared, let currentSession = session else {
+            return
+        }
+
+        clipboard.readNewText { [queue] text in
+            queue.async {
+                Self.send(text, through: currentSession)
+            }
+        }
+    }
+
+    /// Splits text into parts: type | is last part | UTF-8 bytes.
+    private static func send(_ text: String, through session: InputSession) {
+        let bytes = Array(text.utf8)
+
+        guard bytes.count <= maximumTextBytes else {
+            return
+        }
+
+        for start in stride(from: 0, to: bytes.count, by: textPartBytes) {
+            let end = min(start + textPartBytes, bytes.count)
+            let isLastPart: UInt8 = end == bytes.count ? 1 : 0
+            session.send([MessageType.textFromMac, isLastPart] + bytes[start..<end])
         }
     }
 }
@@ -166,6 +232,15 @@ private struct MessageReader {
 
     mutating func readFlag() -> Bool? {
         readByte().map { $0 == 1 }
+    }
+
+    mutating func readBytes(_ count: Int) -> [UInt8]? {
+        guard position + count <= bytes.count else {
+            return nil
+        }
+
+        defer { position += count }
+        return Array(bytes[position..<(position + count)])
     }
 
     mutating func readUInt16() -> UInt16? {

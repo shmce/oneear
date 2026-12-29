@@ -12,6 +12,7 @@ internal sealed class MainForm : Form
     private readonly Button connectButton = new() { Text = "Connect", AutoSize = true, Padding = new Padding(12, 4, 12, 4) };
     private readonly CheckBox shareInputBox = new() { Text = "Use this PC's mouse and keyboard on the Mac", AutoSize = true };
     private readonly ComboBox macSideBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
+    private readonly CheckBox shareClipboardBox = new() { Text = "Copy and paste text between the computers", AutoSize = true };
     private readonly CheckBox startWithWindowsBox = new() { Text = "Start OneEar when I sign in to Windows", AutoSize = true };
     private readonly Label statusLabel = new() { AutoSize = true, MaximumSize = new Size(380, 0) };
     private readonly NotifyIcon trayIcon = new() { Icon = SystemIcons.Application, Visible = true };
@@ -22,6 +23,7 @@ internal sealed class MainForm : Form
     private AudioReceiver? receiver;
     private InputLink? inputLink;
     private InputController? inputController;
+    private ClipboardSync clipboardSync = new();
     private bool isQuitting;
     private bool staysHidden;
 
@@ -36,6 +38,7 @@ internal sealed class MainForm : Form
         shareInputBox.Checked = settings.ShareInput;
         macSideBox.Items.AddRange(["The Mac is on the left", "The Mac is on the right"]);
         macSideBox.SelectedIndex = settings.MacIsOnRight ? 1 : 0;
+        shareClipboardBox.Checked = settings.ShareClipboard;
 
         if (StartupRegistration.IsEnabled)
         {
@@ -46,6 +49,7 @@ internal sealed class MainForm : Form
         connectButton.Click += (_, _) => ToggleConnection();
         shareInputBox.CheckedChanged += (_, _) => ChangeInputSharing();
         macSideBox.SelectedIndexChanged += (_, _) => ChangeInputSharing();
+        shareClipboardBox.CheckedChanged += (_, _) => ChangeInputSharing();
         startWithWindowsBox.CheckedChanged += (_, _) => StartupRegistration.Set(startWithWindowsBox.Checked);
         refreshTimer.Tick += (_, _) => RefreshState();
         refreshTimer.Start();
@@ -112,6 +116,7 @@ internal sealed class MainForm : Form
         layout.Controls.Add(macAddressBox);
         layout.Controls.Add(shareInputBox);
         layout.Controls.Add(macSideBox);
+        layout.Controls.Add(shareClipboardBox);
         layout.Controls.Add(startWithWindowsBox);
         layout.Controls.Add(connectButton);
         layout.Controls.Add(statusLabel);
@@ -163,9 +168,17 @@ internal sealed class MainForm : Form
 
     private void ChangeInputSharing()
     {
-        settings = settings with { ShareInput = shareInputBox.Checked, MacIsOnRight = macSideBox.SelectedIndex == 1 };
+        settings = settings with
+        {
+            ShareInput = shareInputBox.Checked,
+            MacIsOnRight = macSideBox.SelectedIndex == 1,
+            ShareClipboard = shareClipboardBox.Checked
+        };
         settings.Save();
         StopInputSharing();
+
+        // Starting over means that only text copied from now on is shared.
+        clipboardSync = new ClipboardSync();
 
         if (settings.ShareInput && Process.GetProcessesByName("deskflow-core").Length > 0)
         {
@@ -198,6 +211,7 @@ internal sealed class MainForm : Form
         UpdateInputSharing();
         statusLabel.Text = status + DescribeInputSharing();
         macSideBox.Enabled = shareInputBox.Checked;
+        shareClipboardBox.Enabled = shareInputBox.Checked;
         connectButton.Text = receiver == null ? "Connect" : "Disconnect";
         pairingCodeBox.Enabled = receiver == null;
         macAddressBox.Enabled = receiver == null;
@@ -228,8 +242,15 @@ internal sealed class MainForm : Form
 
         if (macAddress != null)
         {
-            inputLink = new InputLink(macAddress, settings.PairingCode);
-            inputController = new InputController(inputLink, settings.MacIsOnRight);
+            var link = new InputLink(macAddress, settings.PairingCode);
+            inputLink = link;
+            inputController = new InputController(link, settings.MacIsOnRight);
+
+            if (settings.ShareClipboard)
+            {
+                inputController.EnteredMac += () => BeginInvoke(() => clipboardSync.Share(link));
+                link.ClipboardReceived += text => BeginInvoke(() => clipboardSync.Receive(text));
+            }
         }
     }
 
