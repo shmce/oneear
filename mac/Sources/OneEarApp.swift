@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 @main
@@ -21,6 +22,7 @@ struct OneEarApp: App {
                 NSPasteboard.general.setString(model.displayedPairingCode, forType: .string)
             }
             Divider()
+            Toggle("Open at Login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
             Button("Quit OneEar") {
                 NSApplication.shared.terminate(nil)
             }
@@ -37,6 +39,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var isStreaming = false
     @Published private(set) var inputStatus = "Mouse and keyboard are not shared"
     @Published private(set) var needsInputPermission = false
+    @Published private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
 
     let displayedPairingCode: String
     private var server: AudioServer?
@@ -61,6 +64,20 @@ final class AppModel: ObservableObject {
         }
         self.inputServer = inputServer
         inputServer.start()
+    }
+
+    func setOpensAtLogin(_ isEnabled: Bool) {
+        do {
+            if isEnabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+
+        opensAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     private func show(_ state: InputServer.State) {

@@ -29,6 +29,8 @@ OneEar sends everything the Mac plays to the PC over your own network, where it 
 3. Click the headphones icon in the menu bar to see your pairing code.
 4. Choose **Allow** if macOS asks about incoming connections or devices on your local network.
 
+The first build creates a signing certificate that stays in your Mac's keychain, so macOS keeps OneEar's permissions when you update it. If macOS asks whether codesign may use the key, enter your Mac password and choose **Always Allow**.
+
 ## Set up the PC
 
 1. Open PowerShell in the project folder and build the app.
@@ -56,6 +58,13 @@ Press **Ctrl+Alt+Home** to return to the PC at any time. The Windows key works a
 
 Sharing pauses while a Windows app that runs as administrator is in front, and it does not include copy and paste between the computers.
 
+## Start automatically
+
+- On the PC, tick **Start OneEar when I sign in to Windows**. It opens near the clock without showing its window. If you move OneEar.exe, open it once from its new place.
+- On the Mac, choose **Open at Login** in the OneEar menu.
+
+The two find each other and reconnect by themselves.
+
 ## If something goes wrong
 
 | What you see | What to try |
@@ -64,13 +73,13 @@ Sharing pauses while a Windows app that runs as administrator is in front, and i
 | Connected, but no sound | On the Mac, open System Settings, then Privacy & Security, then Screen & System Audio Recording, and allow OneEar. Then disconnect and connect again on the PC. |
 | The Mac says it could not reach the PC | On the Mac, open System Settings, then Privacy & Security, then Local Network, and allow OneEar. |
 | The pointer will not cross to the Mac | Read the status at the bottom of the PC window. It says whether the Mac still needs Accessibility access. |
-| macOS asks for permission again after a rebuild | Allow it again. macOS treats each new build as a different app. |
+| macOS asks for permission again after an update | Allow it again. If it happens after every update, look for a message about the signing certificate when you run the build script. |
 | Crackling | Give it a minute, because OneEar holds more sound in reserve each time the network stalls. A network cable helps the most. |
 
 ## How it works
 
 The PC app looks for the Mac on your network and proves that it knows the pairing code. The Mac app then captures the system sound with the audio tap built into macOS and sends it as uncompressed 48 kHz stereo over UDP port 24810, encrypted with a key made from the pairing code. This uses about 2 megabits per second.
 
-The PC keeps a short reserve of sound, starting at 40 milliseconds, to cover uneven network delivery.
+The PC keeps a short reserve of sound to cover uneven network delivery. It starts at 40 milliseconds, grows when the network stalls, and shrinks again while part of it goes unused.
 
 Mouse and keyboard messages use a separate encrypted TCP connection on the same port number, because a lost message there could leave a key stuck. If that connection drops, the Mac releases every held key and the PC takes its pointer back.

@@ -3,7 +3,7 @@ namespace OneEar;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         using var singleInstance = new Mutex(initiallyOwned: true, "OneEar.SingleInstance", out bool isFirstInstance);
         ApplicationConfiguration.Initialize();
@@ -14,6 +14,6 @@ internal static class Program
             return;
         }
 
-        Application.Run(new MainForm());
+        Application.Run(new MainForm(startInBackground: args.Contains(StartupRegistration.BackgroundArgument)));
     }
 }

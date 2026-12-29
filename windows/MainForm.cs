@@ -12,6 +12,7 @@ internal sealed class MainForm : Form
     private readonly Button connectButton = new() { Text = "Connect", AutoSize = true, Padding = new Padding(12, 4, 12, 4) };
     private readonly CheckBox shareInputBox = new() { Text = "Use this PC's mouse and keyboard on the Mac", AutoSize = true };
     private readonly ComboBox macSideBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
+    private readonly CheckBox startWithWindowsBox = new() { Text = "Start OneEar when I sign in to Windows", AutoSize = true };
     private readonly Label statusLabel = new() { AutoSize = true, MaximumSize = new Size(380, 0) };
     private readonly NotifyIcon trayIcon = new() { Icon = SystemIcons.Application, Visible = true };
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 500 };
@@ -22,9 +23,11 @@ internal sealed class MainForm : Form
     private InputLink? inputLink;
     private InputController? inputController;
     private bool isQuitting;
+    private bool staysHidden;
 
-    public MainForm()
+    public MainForm(bool startInBackground)
     {
+        staysHidden = startInBackground;
         player = new AudioPlayer(jitterBuffer);
         BuildLayout();
 
@@ -34,9 +37,16 @@ internal sealed class MainForm : Form
         macSideBox.Items.AddRange(["The Mac is on the left", "The Mac is on the right"]);
         macSideBox.SelectedIndex = settings.MacIsOnRight ? 1 : 0;
 
+        if (StartupRegistration.IsEnabled)
+        {
+            StartupRegistration.Set(isEnabled: true);
+            startWithWindowsBox.Checked = true;
+        }
+
         connectButton.Click += (_, _) => ToggleConnection();
         shareInputBox.CheckedChanged += (_, _) => ChangeInputSharing();
         macSideBox.SelectedIndexChanged += (_, _) => ChangeInputSharing();
+        startWithWindowsBox.CheckedChanged += (_, _) => StartupRegistration.Set(startWithWindowsBox.Checked);
         refreshTimer.Tick += (_, _) => RefreshState();
         refreshTimer.Start();
 
@@ -46,6 +56,17 @@ internal sealed class MainForm : Form
         }
 
         RefreshState();
+    }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        // Windows Forms always shows the main window at launch, so a background start has to hold it back here.
+        if (staysHidden && !IsHandleCreated)
+        {
+            CreateHandle();
+        }
+
+        base.SetVisibleCore(value && !staysHidden);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -91,9 +112,11 @@ internal sealed class MainForm : Form
         layout.Controls.Add(macAddressBox);
         layout.Controls.Add(shareInputBox);
         layout.Controls.Add(macSideBox);
+        layout.Controls.Add(startWithWindowsBox);
         layout.Controls.Add(connectButton);
         layout.Controls.Add(statusLabel);
         shareInputBox.Margin = new Padding(3, 14, 3, 3);
+        startWithWindowsBox.Margin = new Padding(3, 14, 3, 3);
         connectButton.Margin = new Padding(3, 14, 3, 10);
         Controls.Add(layout);
 
@@ -231,6 +254,7 @@ internal sealed class MainForm : Form
 
     private void ShowWindow()
     {
+        staysHidden = false;
         Show();
         WindowState = FormWindowState.Normal;
         Activate();
