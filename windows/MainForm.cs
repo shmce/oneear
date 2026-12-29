@@ -15,7 +15,7 @@ internal sealed class MainForm : Form
     private readonly CheckBox shareClipboardBox = new() { Text = "Copy and paste text between the computers", AutoSize = true };
     private readonly CheckBox startWithWindowsBox = new() { Text = "Start OneEar when I sign in to Windows", AutoSize = true };
     private readonly Label statusLabel = new() { AutoSize = true, MaximumSize = new Size(380, 0) };
-    private readonly NotifyIcon trayIcon = new() { Icon = SystemIcons.Application, Visible = true };
+    private readonly NotifyIcon trayIcon = new();
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 500 };
     private readonly JitterBuffer jitterBuffer = new();
     private readonly AudioPlayer player;
@@ -101,6 +101,7 @@ internal sealed class MainForm : Form
     private void BuildLayout()
     {
         Text = "OneEar";
+        Icon = LoadAppIcon();
         Font = new Font("Segoe UI", 10);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -130,6 +131,14 @@ internal sealed class MainForm : Form
         trayMenu.Items.Add("Quit", null, (_, _) => Quit());
         trayIcon.ContextMenuStrip = trayMenu;
         trayIcon.DoubleClick += (_, _) => ShowWindow();
+        trayIcon.Icon = new Icon(Icon, SystemInformation.SmallIconSize);
+        trayIcon.Visible = true;
+    }
+
+    private static Icon LoadAppIcon()
+    {
+        using Stream iconFile = typeof(MainForm).Assembly.GetManifestResourceStream("OneEar.ico")!;
+        return new Icon(iconFile);
     }
 
     private void ToggleConnection()

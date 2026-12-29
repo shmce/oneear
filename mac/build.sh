@@ -61,7 +61,7 @@ read_app_identity() {
 }
 
 previous_identity="$(read_app_identity)"
-mkdir -p "$app_path/Contents/MacOS"
+mkdir -p "$app_path/Contents/MacOS" "$app_path/Contents/Resources"
 
 swiftc -O -swift-version 5 -parse-as-library \
     -target "$(uname -m)-apple-macos14.2" \
@@ -69,6 +69,7 @@ swiftc -O -swift-version 5 -parse-as-library \
     Sources/*.swift
 
 cp -X Info.plist "$app_path/Contents/Info.plist"
+cp -X OneEar.icns "$app_path/Contents/Resources/OneEar.icns"
 sign_app
 
 # Accessibility access given to a differently signed build no longer works, so clear it and let macOS ask again.

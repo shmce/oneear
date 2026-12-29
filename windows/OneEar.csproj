@@ -9,9 +9,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>OneEar.ico</ApplicationIcon>
+    <Version>0.4.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="OneEar.ico" LogicalName="OneEar.ico" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
   </ItemGroup>
 

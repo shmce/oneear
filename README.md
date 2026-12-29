@@ -10,7 +10,6 @@ OneEar sends everything the Mac plays to the PC over your own network, where it 
 - A 64-bit PC with Windows 10 or 11
 - Both computers on the same network
 - Apple's free command line tools on the Mac
-- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on the PC, to build the app
 
 ## Set up the Mac
 
@@ -33,19 +32,24 @@ The first build creates a signing certificate that stays in your Mac's keychain,
 
 ## Set up the PC
 
-1. Open PowerShell in the project folder and build the app.
-
-   ```powershell
-   dotnet publish windows/OneEar.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
-   ```
-
-2. Open `dist\OneEar.exe`.
+1. Download OneEar-Windows.zip from the [latest release](https://github.com/shmce/oneear/releases/latest) and extract it to a folder you want to keep it in.
+2. Open OneEar.exe. If Windows warns about an unknown publisher, choose **More info**, then **Run anyway**.
 3. Type the pairing code from the Mac and click **Connect**.
 4. Play something on the Mac. The first time, macOS asks for permission to record system audio. Choose **Allow**.
 
 The Mac's own speakers are silent while OneEar is connected. They come back when you disconnect.
 
 Closing the PC window keeps OneEar running near the clock. Right-click its icon and choose **Quit** to stop it.
+
+To update, quit OneEar this way before you open the new version.
+
+### Build the PC app yourself
+
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), open PowerShell in the project folder and run this. The app appears in the dist folder.
+
+```powershell
+dotnet publish windows/OneEar.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
+```
 
 ## Share the mouse and keyboard
 
@@ -91,3 +95,7 @@ The PC app looks for the Mac on your network and proves that it knows the pairin
 The PC keeps a short reserve of sound to cover uneven network delivery. It starts at 40 milliseconds, grows when the network stalls, and shrinks again while part of it goes unused.
 
 Mouse and keyboard messages use a separate encrypted TCP connection on the same port number, because a lost message there could leave a key stuck. If that connection drops, the Mac releases every held key and the PC takes its pointer back.
+
+## License
+
+OneEar is available under the [MIT License](LICENSE).
