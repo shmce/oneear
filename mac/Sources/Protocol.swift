@@ -11,10 +11,11 @@ enum WireProtocol {
     static let helloType: UInt8 = 1
     static let audioType: UInt8 = 2
     static let goodbyeType: UInt8 = 3
+    static let inputHelloType: UInt8 = 4
+    static let clientMessageLength = 53
 
     private static let magic = Array("1EAR".utf8)
     private static let signedLength = 21
-    private static let clientMessageLength = 53
 
     struct ClientMessage {
         let type: UInt8
@@ -27,6 +28,19 @@ enum WireProtocol {
 
     static func deriveAudioKey(pairingCode: String, clientNonce: Data, serverNonce: Data) -> SymmetricKey {
         deriveKey(pairingCode: pairingCode, salt: clientNonce + serverNonce, info: "audio")
+    }
+
+    /// Each direction has its own key, named "input-pc" or "input-mac" after the sender.
+    static func deriveInputKey(pairingCode: String, clientNonce: Data, serverNonce: Data, sender: String) -> SymmetricKey {
+        deriveKey(pairingCode: pairingCode, salt: clientNonce + serverNonce, info: sender)
+    }
+
+    static func makeNonce() -> Data {
+        Data((0..<nonceLength).map { _ in UInt8.random(in: .min ... .max) })
+    }
+
+    static func buildGCMNonce(counter: UInt64) throws -> AES.GCM.Nonce {
+        try AES.GCM.Nonce(data: Data(count: 4) + bigEndianBytes(counter))
     }
 
     /// Returns nil unless the message was made by a PC that knows the pairing code.
@@ -46,11 +60,14 @@ enum WireProtocol {
     }
 
     static func buildAudioPacket(samples: Data, serverNonce: Data, counter: UInt64, key: SymmetricKey) throws -> Data {
-        let counterBytes = withUnsafeBytes(of: counter.bigEndian) { Data($0) }
-        let header = Data(magic) + Data([audioType]) + serverNonce + counterBytes
-        let gcmNonce = try AES.GCM.Nonce(data: Data(count: 4) + counterBytes)
+        let header = Data(magic) + Data([audioType]) + serverNonce + bigEndianBytes(counter)
+        let gcmNonce = try buildGCMNonce(counter: counter)
         let sealed = try AES.GCM.seal(samples, using: key, nonce: gcmNonce, authenticating: header)
         return header + sealed.ciphertext + sealed.tag
+    }
+
+    private static func bigEndianBytes(_ value: UInt64) -> Data {
+        withUnsafeBytes(of: value.bigEndian) { Data($0) }
     }
 
     private static func deriveKey(pairingCode: String, salt: Data, info: String) -> SymmetricKey {

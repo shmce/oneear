@@ -1,8 +1,8 @@
 # OneEar
 
-Hear your MacBook through the earphones plugged into your Windows PC.
+Hear your MacBook through the earphones plugged into your Windows PC, and control it with the PC's mouse and keyboard.
 
-OneEar sends everything the Mac plays to the PC over your own network, where it mixes with the PC's sound. It works well next to [Deskflow](https://github.com/deskflow/deskflow), which shares one keyboard and mouse between computers but does not share sound.
+OneEar sends everything the Mac plays to the PC over your own network, where it mixes with the PC's sound. If you turn on mouse and keyboard sharing, pushing the pointer past the edge of the PC's screen moves it onto the Mac.
 
 ## What you need
 
@@ -45,6 +45,17 @@ The Mac's own speakers are silent while OneEar is connected. They come back when
 
 Closing the PC window keeps OneEar running near the clock. Right-click its icon and choose **Quit** to stop it.
 
+## Share the mouse and keyboard
+
+1. Stop Deskflow or any similar app on both computers, so that only one app moves the pointer between screens.
+2. In OneEar on the PC, tick **Use this PC's mouse and keyboard on the Mac** and choose the side where the Mac sits.
+3. On the Mac, allow OneEar in System Settings, then Privacy & Security, then Accessibility.
+4. Push the pointer past that edge of the PC's screen. Push it back the same way to return.
+
+Press **Ctrl+Alt+Home** to return to the PC at any time. The Windows key works as Command, Alt works as Option, and the volume keys keep controlling the PC.
+
+Sharing pauses while a Windows app that runs as administrator is in front, and it does not include copy and paste between the computers.
+
 ## If something goes wrong
 
 | What you see | What to try |
@@ -52,6 +63,7 @@ Closing the PC window keeps OneEar running near the clock. Right-click its icon 
 | The PC keeps looking for the Mac | Check that OneEar is open on the Mac and that the pairing code matches. If it still can't find it, type the Mac's network address, shown in System Settings under Network. |
 | Connected, but no sound | On the Mac, open System Settings, then Privacy & Security, then Screen & System Audio Recording, and allow OneEar. Then disconnect and connect again on the PC. |
 | The Mac says it could not reach the PC | On the Mac, open System Settings, then Privacy & Security, then Local Network, and allow OneEar. |
+| The pointer will not cross to the Mac | Read the status at the bottom of the PC window. It says whether the Mac still needs Accessibility access. |
 | macOS asks for permission again after a rebuild | Allow it again. macOS treats each new build as a different app. |
 | Crackling | Give it a minute, because OneEar holds more sound in reserve each time the network stalls. A network cable helps the most. |
 
@@ -60,3 +72,5 @@ Closing the PC window keeps OneEar running near the clock. Right-click its icon 
 The PC app looks for the Mac on your network and proves that it knows the pairing code. The Mac app then captures the system sound with the audio tap built into macOS and sends it as uncompressed 48 kHz stereo over UDP port 24810, encrypted with a key made from the pairing code. This uses about 2 megabits per second.
 
 The PC keeps a short reserve of sound, starting at 40 milliseconds, to cover uneven network delivery.
+
+Mouse and keyboard messages use a separate encrypted TCP connection on the same port number, because a lost message there could leave a key stuck. If that connection drops, the Mac releases every held key and the PC takes its pointer back.

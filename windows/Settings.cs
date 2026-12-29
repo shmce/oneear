@@ -4,13 +4,14 @@ using System.Text.Json;
 
 namespace OneEar;
 
-/// <summary>Remembers the pairing code (encrypted for this Windows user) and the optional Mac address.</summary>
-internal sealed record Settings(string PairingCode, string MacAddress)
+/// <summary>Remembers the choices made in the window. The pairing code is encrypted for this Windows user.</summary>
+internal sealed record Settings(string PairingCode, string MacAddress, bool ShareInput, bool MacIsOnRight)
 {
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OneEar", "settings.json");
 
-    private sealed record StoredSettings(byte[] ProtectedPairingCode, string MacAddress);
+    // The defaults apply to settings saved before mouse and keyboard sharing existed.
+    private sealed record StoredSettings(byte[] ProtectedPairingCode, string MacAddress, bool ShareInput = false, bool MacIsOnRight = true);
 
     public static Settings Load()
     {
@@ -18,11 +19,11 @@ internal sealed record Settings(string PairingCode, string MacAddress)
         {
             StoredSettings stored = JsonSerializer.Deserialize<StoredSettings>(File.ReadAllText(FilePath))!;
             byte[] pairingCode = ProtectedData.Unprotect(stored.ProtectedPairingCode, null, DataProtectionScope.CurrentUser);
-            return new Settings(Encoding.UTF8.GetString(pairingCode), stored.MacAddress);
+            return new Settings(Encoding.UTF8.GetString(pairingCode), stored.MacAddress, stored.ShareInput, stored.MacIsOnRight);
         }
         catch (Exception error) when (error is IOException or JsonException or CryptographicException)
         {
-            return new Settings("", "");
+            return new Settings("", "", ShareInput: false, MacIsOnRight: true);
         }
     }
 
@@ -30,6 +31,6 @@ internal sealed record Settings(string PairingCode, string MacAddress)
     {
         byte[] protectedCode = ProtectedData.Protect(Encoding.UTF8.GetBytes(PairingCode), null, DataProtectionScope.CurrentUser);
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(new StoredSettings(protectedCode, MacAddress)));
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(new StoredSettings(protectedCode, MacAddress, ShareInput, MacIsOnRight)));
     }
 }

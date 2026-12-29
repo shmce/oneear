@@ -8,6 +8,12 @@ struct OneEarApp: App {
     var body: some Scene {
         MenuBarExtra("OneEar", systemImage: model.isStreaming ? "headphones.circle.fill" : "headphones") {
             Text(model.status)
+            Text(model.inputStatus)
+            if model.needsInputPermission {
+                Button("Open Accessibility Settings") {
+                    NSWorkspace.shared.open(AppModel.accessibilitySettingsURL)
+                }
+            }
             Divider()
             Text("Pairing code: \(model.displayedPairingCode)")
             Button("Copy Pairing Code") {
@@ -23,11 +29,18 @@ struct OneEarApp: App {
 }
 
 final class AppModel: ObservableObject {
+    static let accessibilitySettingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+    )!
+
     @Published private(set) var status = "Starting"
     @Published private(set) var isStreaming = false
+    @Published private(set) var inputStatus = "Mouse and keyboard are not shared"
+    @Published private(set) var needsInputPermission = false
 
     let displayedPairingCode: String
     private var server: AudioServer?
+    private var inputServer: InputServer?
 
     init() {
         let pairingCode = PairingCode.loadOrCreate()
@@ -40,6 +53,30 @@ final class AppModel: ObservableObject {
         }
         self.server = server
         server.start()
+
+        let inputServer = InputServer(pairingCode: pairingCode) { [weak self] state in
+            DispatchQueue.main.async {
+                self?.show(state)
+            }
+        }
+        self.inputServer = inputServer
+        inputServer.start()
+    }
+
+    private func show(_ state: InputServer.State) {
+        needsInputPermission = false
+
+        switch state {
+        case .notShared:
+            inputStatus = "Mouse and keyboard are not shared"
+        case .needsPermission:
+            inputStatus = "Mouse and keyboard need Accessibility access"
+            needsInputPermission = true
+        case .connected:
+            inputStatus = "Mouse and keyboard are shared"
+        case .failed(let reason):
+            inputStatus = "Mouse and keyboard sharing failed: \(reason)"
+        }
     }
 
     private func show(_ state: AudioServer.State) {

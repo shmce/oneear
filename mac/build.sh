@@ -18,5 +18,13 @@ swiftc -O -swift-version 5 -parse-as-library \
 
 cp -X Info.plist "$app_path/Contents/Info.plist"
 codesign --force --sign - "$app_path"
+
+# macOS ties Accessibility access to one exact build, so clear the entry left by the previous one.
+tccutil reset Accessibility local.oneear.mac >/dev/null 2>&1 || true
+
+if pkill -x OneEar; then
+    sleep 1
+fi
+
 open "$app_path"
 echo "OneEar is running. Look for the headphones icon in the menu bar."

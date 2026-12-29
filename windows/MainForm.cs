@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -9,12 +10,17 @@ internal sealed class MainForm : Form
     private readonly TextBox pairingCodeBox = new() { Dock = DockStyle.Fill, CharacterCasing = CharacterCasing.Upper };
     private readonly TextBox macAddressBox = new() { Dock = DockStyle.Fill, PlaceholderText = "Leave empty to find it automatically" };
     private readonly Button connectButton = new() { Text = "Connect", AutoSize = true, Padding = new Padding(12, 4, 12, 4) };
+    private readonly CheckBox shareInputBox = new() { Text = "Use this PC's mouse and keyboard on the Mac", AutoSize = true };
+    private readonly ComboBox macSideBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
     private readonly Label statusLabel = new() { AutoSize = true, MaximumSize = new Size(380, 0) };
     private readonly NotifyIcon trayIcon = new() { Icon = SystemIcons.Application, Visible = true };
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 500 };
     private readonly JitterBuffer jitterBuffer = new();
     private readonly AudioPlayer player;
+    private Settings settings = Settings.Load();
     private AudioReceiver? receiver;
+    private InputLink? inputLink;
+    private InputController? inputController;
     private bool isQuitting;
 
     public MainForm()
@@ -22,11 +28,15 @@ internal sealed class MainForm : Form
         player = new AudioPlayer(jitterBuffer);
         BuildLayout();
 
-        Settings settings = Settings.Load();
         pairingCodeBox.Text = settings.PairingCode;
         macAddressBox.Text = settings.MacAddress;
+        shareInputBox.Checked = settings.ShareInput;
+        macSideBox.Items.AddRange(["The Mac is on the left", "The Mac is on the right"]);
+        macSideBox.SelectedIndex = settings.MacIsOnRight ? 1 : 0;
 
         connectButton.Click += (_, _) => ToggleConnection();
+        shareInputBox.CheckedChanged += (_, _) => ChangeInputSharing();
+        macSideBox.SelectedIndexChanged += (_, _) => ChangeInputSharing();
         refreshTimer.Tick += (_, _) => RefreshState();
         refreshTimer.Start();
 
@@ -54,6 +64,7 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             refreshTimer.Dispose();
+            StopInputSharing();
             receiver?.Dispose();
             player.Dispose();
             trayIcon.Dispose();
@@ -78,8 +89,11 @@ internal sealed class MainForm : Form
         layout.Controls.Add(pairingCodeBox);
         layout.Controls.Add(new Label { Text = "Mac's network address (optional)", AutoSize = true, Margin = new Padding(3, 12, 3, 0) });
         layout.Controls.Add(macAddressBox);
+        layout.Controls.Add(shareInputBox);
+        layout.Controls.Add(macSideBox);
         layout.Controls.Add(connectButton);
         layout.Controls.Add(statusLabel);
+        shareInputBox.Margin = new Padding(3, 14, 3, 3);
         connectButton.Margin = new Padding(3, 14, 3, 10);
         Controls.Add(layout);
 
@@ -94,6 +108,7 @@ internal sealed class MainForm : Form
     {
         if (receiver != null)
         {
+            StopInputSharing();
             receiver.Dispose();
             receiver = null;
             RefreshState();
@@ -117,8 +132,23 @@ internal sealed class MainForm : Form
             return;
         }
 
-        new Settings(pairingCode, macAddressText).Save();
+        settings = settings with { PairingCode = pairingCode, MacAddress = macAddressText };
+        settings.Save();
         receiver = new AudioReceiver(pairingCode, macAddress, jitterBuffer);
+        RefreshState();
+    }
+
+    private void ChangeInputSharing()
+    {
+        settings = settings with { ShareInput = shareInputBox.Checked, MacIsOnRight = macSideBox.SelectedIndex == 1 };
+        settings.Save();
+        StopInputSharing();
+
+        if (settings.ShareInput && Process.GetProcessesByName("deskflow-core").Length > 0)
+        {
+            MessageBox.Show(this, "Deskflow is running. Stop it on this PC first, because both apps would try to move the pointer between screens.", "OneEar");
+        }
+
         RefreshState();
     }
 
@@ -142,7 +172,9 @@ internal sealed class MainForm : Form
             status = $"Windows could not play sound: {error.Message}";
         }
 
-        statusLabel.Text = status;
+        UpdateInputSharing();
+        statusLabel.Text = status + DescribeInputSharing();
+        macSideBox.Enabled = shareInputBox.Checked;
         connectButton.Text = receiver == null ? "Connect" : "Disconnect";
         pairingCodeBox.Enabled = receiver == null;
         macAddressBox.Enabled = receiver == null;
@@ -158,6 +190,43 @@ internal sealed class MainForm : Form
         }
 
         player.EnsurePlaying();
+    }
+
+    private void UpdateInputSharing()
+    {
+        IPAddress? macAddress = settings.ShareInput ? receiver?.ConnectedMac?.Address : null;
+
+        if (Equals(macAddress, inputLink?.MacAddress))
+        {
+            return;
+        }
+
+        StopInputSharing();
+
+        if (macAddress != null)
+        {
+            inputLink = new InputLink(macAddress, settings.PairingCode);
+            inputController = new InputController(inputLink, settings.MacIsOnRight);
+        }
+    }
+
+    private void StopInputSharing()
+    {
+        inputController?.Dispose();
+        inputController = null;
+        inputLink?.Dispose();
+        inputLink = null;
+    }
+
+    private string DescribeInputSharing()
+    {
+        return inputLink?.State switch
+        {
+            null => "",
+            InputLinkState.Ready => "\nMouse and keyboard are ready. Push the pointer past the edge to reach the Mac, and press Ctrl+Alt+Home to come back at any time.",
+            InputLinkState.NeedsPermissionOnMac => "\nTo share the mouse and keyboard, allow OneEar on the Mac in System Settings, Privacy & Security, Accessibility.",
+            _ => "\nConnecting the mouse and keyboard. This needs the newest OneEar on the Mac."
+        };
     }
 
     private void ShowWindow()

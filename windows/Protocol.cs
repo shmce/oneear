@@ -28,6 +28,7 @@ internal static class Protocol
     public const byte HelloType = 1;
     public const byte AudioType = 2;
     public const byte GoodbyeType = 3;
+    public const byte InputHelloType = 4;
 
     private const int KeyLength = 32;
     private const int TypeOffset = 4;
@@ -58,6 +59,20 @@ internal static class Protocol
         return [.. signedPart, .. HMACSHA256.HashData(helloKey, signedPart)];
     }
 
+    /// <summary>Each direction has its own key, named "input-pc" or "input-mac" after the sender.</summary>
+    public static byte[] DeriveInputKey(string pairingCode, byte[] clientNonce, byte[] serverNonce, string sender)
+    {
+        byte[] salt = [.. clientNonce, .. serverNonce];
+        return DeriveKey(pairingCode, salt, Encoding.UTF8.GetBytes(sender));
+    }
+
+    public static byte[] BuildGcmNonce(ulong counter)
+    {
+        byte[] nonce = new byte[12];
+        BinaryPrimitives.WriteUInt64BigEndian(nonce.AsSpan(4), counter);
+        return nonce;
+    }
+
     public static bool IsAudioPacket(ReadOnlySpan<byte> packet)
     {
         return packet.Length >= AudioHeaderLength + TagLength
@@ -78,10 +93,7 @@ internal static class Protocol
     /// <summary>Returns the decrypted samples, or null when the packet was not made with our pairing code.</summary>
     public static byte[]? DecryptAudio(ReadOnlySpan<byte> packet, AesGcm cipher)
     {
-        Span<byte> gcmNonce = stackalloc byte[12];
-        gcmNonce.Clear();
-        packet.Slice(CounterOffset, sizeof(ulong)).CopyTo(gcmNonce[4..]);
-
+        byte[] gcmNonce = BuildGcmNonce(ReadCounter(packet));
         ReadOnlySpan<byte> header = packet[..AudioHeaderLength];
         ReadOnlySpan<byte> ciphertext = packet[AudioHeaderLength..^TagLength];
         ReadOnlySpan<byte> tag = packet[^TagLength..];

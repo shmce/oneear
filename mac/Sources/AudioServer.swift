@@ -159,7 +159,7 @@ final class AudioServer {
     // MARK: - Connection
 
     private func connect(clientNonce: Data, address: sockaddr_in) {
-        let serverNonce = Data((0..<WireProtocol.nonceLength).map { _ in UInt8.random(in: .min ... .max) })
+        let serverNonce = WireProtocol.makeNonce()
         client = Client(
             address: address,
             clientNonce: clientNonce,
