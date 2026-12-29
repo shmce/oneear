@@ -1,8 +1,48 @@
 # OneEar
 
-Hear your MacBook through the earphones plugged into your Windows PC, and control it with the PC's mouse and keyboard.
+**One pair of earphones, one mouse and one keyboard for your Windows PC and your MacBook.**
 
-OneEar sends everything the Mac plays to the PC over your own network, where it mixes with the PC's sound. If you turn on mouse and keyboard sharing, pushing the pointer past the edge of the PC's screen moves it onto the Mac.
+![Animated illustration: the Mac's sound travels to earphones on the PC, the pointer crosses from the PC to the Mac, and text copied on the PC is pasted on the Mac](docs/images/demo.gif)
+
+Apps like Deskflow let two computers share a mouse and keyboard, but the sound stays behind. OneEar brings the Mac's sound along, so you can work across both computers without swapping earphones.
+
+- **Sound:** everything the Mac plays mixes with the PC's own sound.
+- **Mouse and keyboard:** push the pointer past the edge of the PC's screen to control the Mac.
+- **Copy and paste:** copy text on one computer and paste it on the other.
+- **Private:** everything travels encrypted over your own network, with no account or cloud service.
+
+[Download for Windows](https://github.com/shmce/oneear/releases/latest) or go to the setup steps for the [Mac](#set-up-the-mac) and the [PC](#set-up-the-pc).
+
+<img src="docs/images/windows-app.png" width="425" alt="The OneEar window on Windows, with sharing options and connection status">
+
+## How it is built
+
+```mermaid
+flowchart LR
+    subgraph mac [MacBook]
+        capture[System audio tap]
+        injector[Pointer and key events]
+        macClipboard[Clipboard]
+    end
+    subgraph pc [Windows PC]
+        buffer[Adaptive sound reserve]
+        earphones[Earphones]
+        hooks[Mouse and keyboard hooks]
+        pcClipboard[Clipboard]
+    end
+    capture -- "Encrypted sound, UDP" --> buffer
+    buffer --> earphones
+    hooks -- "Encrypted input, TCP" --> injector
+    pcClipboard <-- "Encrypted text, TCP" --> macClipboard
+```
+
+| Part | Built with |
+| --- | --- |
+| Windows app | C#, .NET 10, Windows Forms, WASAPI through NAudio, low-level input hooks |
+| Mac app | Swift, SwiftUI, Core Audio process taps, Network framework, Core Graphics events |
+| Security | A 16-character pairing code, HKDF-SHA256 keys for each connection, AES-256-GCM encryption |
+
+[How it works](#how-it-works) explains the design choices.
 
 ## What you need
 
